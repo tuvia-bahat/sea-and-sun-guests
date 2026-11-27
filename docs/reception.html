@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>מסך קבלה - סי אנד סאן</title>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=10">
 <style>
-  .wide { max-width: 1000px; }
+  .wide { max-width: 1120px; }
   #app > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 22px 0 6px; }
   #app > header h1 { margin: 0; font-family: var(--display); font-size: 28px; font-weight: 700; color: var(--text); }
   #app > header nav { display: flex; gap: 8px; align-items: center; }
@@ -22,10 +22,25 @@
   .ph { direction: ltr; unicode-bidi: embed; display: inline-block; font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* כל השורות בפריסה אופקית אחת, בעמודות קבועות שמיושרות בין שורות */
   .r-log { grid-template-columns: 150px 125px minmax(0, 1fr) 120px 125px 56px; }
-  .r-pend { grid-template-columns: 175px 108px 96px 125px minmax(0, 1fr) auto; }
+  .r-pend { grid-template-columns: 150px 215px 90px 115px minmax(0, 1fr) auto; }
   .tag { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
   .tag.new { background: color-mix(in srgb, var(--sun) 30%, transparent); color: var(--warn); }
   .tag.known { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .tag.refused { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+  .tags { display: flex; gap: 6px; }
+  .ban-strip { grid-column: 1 / -1; background: var(--bad); color: #fff; border-radius: 8px; padding: 7px 12px; font-weight: 800; }
+  .ban-strip span { font-weight: 400; margin-inline-start: 10px; }
+  .row.banned { border: 2px solid var(--bad); }
+  .row.banned:hover { border-color: var(--bad); }
+  #plateBody .ban-strip { margin-bottom: 10px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+  .panel form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .panel input { height: 46px; width: auto; flex: 1 1 180px; font-size: 16px; }
+  .panel button { height: 46px; font-size: 16px; }
+  .panel .err { flex-basis: 100%; }
+  .panel .err:empty { display: none; }
+  .r-ban { grid-template-columns: 150px minmax(0, 1fr) 110px 70px; }
+  .r-ban .ghost { height: auto; padding: 4px 10px; font-size: 14px; }
   .row > * { min-width: 0; }
   .row b, .row .host { font-weight: 600; overflow-wrap: anywhere; }
   .row-head { display: grid; gap: 12px; padding: 0 17px 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
@@ -53,12 +68,19 @@
   .visits { display: flex; flex-direction: column; max-height: 46vh; overflow-y: auto; border-top: 1px solid var(--border); }
   .visit { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--border); }
   #search { margin: 10px 0 0; }
+  #historyView { margin-top: 18px; }
   #conn { font-size: 13px; color: var(--bad); }
+  @media (max-width: 960px) {
+    .row-head.r-pend { display: none; }
+    .row.r-pend { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+    .r-pend .ban-strip { width: 100%; }
+    .r-pend .host { flex: 1 1 140px; }
+    .r-pend .actions { width: 100%; } .r-pend .actions button { flex: 1; }
+  }
   @media (max-width: 760px) {
     .row-head { display: none; }
-    .row.r-log, .row.r-pend { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+    .row.r-log, .row.r-ban { display: flex; flex-wrap: wrap; gap: 8px 14px; }
     .row .host { flex: 1 1 140px; }
-    .r-pend .actions { width: 100%; } .r-pend .actions button { flex: 1; }
   }
 </style>
 </head>
@@ -97,6 +119,7 @@
   <div class="tabs" id="tabs">
     <button class="on" data-tab="today">היום</button>
     <button data-tab="history">כל ההיסטוריה</button>
+    <button data-tab="banned">רכבים אסורים</button>
   </div>
 
   <section id="todayView">
@@ -109,6 +132,25 @@
   <section id="historyView" hidden>
     <div id="history"></div>
     <p class="center"><button class="ghost" id="more" hidden>טעינת רשומות נוספות</button></p>
+  </section>
+
+  <section id="bannedView" hidden>
+    <h2>רכבים אסורים <span class="count muted" id="bcount">0</span></h2>
+    <div class="panel">
+      <form id="mgrForm">
+        <input id="mgrPw" type="password" autocomplete="off" placeholder="סיסמת מנהל (להוספה ולהסרה)">
+        <button type="submit">כניסת מנהל</button>
+        <div class="err" id="mgrErr"></div>
+      </form>
+      <form id="banForm" hidden>
+        <input id="banPlate" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="מספר רכב">
+        <input id="banNote" type="text" autocomplete="off" maxlength="80" placeholder="הערה (לא חובה, גלויה גם לקבלה)">
+        <button type="submit">הוספה לרשימה</button>
+        <button type="button" class="ghost" id="mgrLock">יציאת מנהל</button>
+        <div class="err" id="banErr"></div>
+      </form>
+    </div>
+    <div id="banList"></div>
   </section>
 
   <section id="searchView" hidden>
@@ -172,9 +214,10 @@ function render(newIds = new Set()) {
   const p = data.pending, d = data.done;
   $('#pcount').textContent = data.pending.length; $('#dcount').textContent = data.done.length;
   $('#pending').innerHTML = p.length ? HEAD_PEND + p.map(v => `
-    <div class="row r-pend ${newIds.has(v.id) ? 'new' : ''}" data-plate="${esc(v.plate)}">
+    <div class="row r-pend ${newIds.has(v.id) ? 'new' : ''} ${flags[v.plate]?.banned ? 'banned' : ''}" data-plate="${esc(v.plate)}">
+      ${banStrip(v.plate)}
       <span class="plate-chip">${esc(fmtPlate(v.plate))}</span>
-      <span>${tagHtml(v.plate)}</span>
+      <span class="tags">${tagHtml(v.plate)}</span>
       <span class="small" style="white-space:nowrap">${esc(ago(v.created_at))}</span>
       <a class="ph" href="tel:${esc(v.phone)}" style="color:inherit">${esc(fmtPhone(v.phone))}</a>
       <b class="host">${esc(v.host)}</b>
@@ -186,25 +229,28 @@ function render(newIds = new Set()) {
 
 // שורת יומן אחת בפריסה אופקית: רכב, טלפון, דייר, זמן רישום, סטטוס, ביטול
 const HEAD_LOG = '<div class="row-head r-log"><span>מספר רכב</span><span>טלפון</span><span>מגיע אל</span><span>נרשם</span><span>סטטוס</span><span></span></div>';
-const HEAD_PEND = '<div class="row-head r-pend"><span>מספר רכב</span><span>אורח</span><span>הגיע</span><span>טלפון</span><span>מגיע אל</span><span></span></div>';
+const HEAD_PEND = '<div class="row-head r-pend"><span>מספר רכב</span><span>היסטוריה</span><span>הגיע</span><span>טלפון</span><span>מגיע אל</span><span></span></div>';
 
-// תג "אושר בעבר" או "אורח חדש", לפי הרישומים הקודמים של אותו רכב
-let known = {}, knownErrAt = 0;
-async function refreshKnown(rows) {
-  const now = Date.now();
-  const need = [...new Set(rows.map(v => v.plate))].filter(p => !known[p] || now - known[p].ts > 60000);
-  if (!need.length || now - knownErrAt < 60000) return;
-  const {data: res, error} = await sb.rpc('seasun_known', {pw: getPw(), plates: need});
-  if (error) { knownErrAt = now; return; }
-  need.forEach(p => known[p] = {n: 0, last: null, ts: now});
-  res.forEach(r => known[r.plate] = {n: Number(r.entered_count), last: r.last_entered, ts: now});
+// תגים לפי מספר רכב: היסטוריית אישורים וסירובים, ורשימת הרכבים האסורים.
+// נטען מחדש בכל רענון, כדי שרכב שנוסף לרשימה יסומן מיד.
+let flags = {};
+async function fetchFlags(plates) {
+  const {data: res, error} = await sb.rpc('seasun_flags', {pw: getPw(), plates});
+  if (error) return false;
+  res.forEach(r => flags[r.plate] = r);
+  return true;
 }
 function tagHtml(plate) {
-  const k = known[plate];
-  if (!k) return '';
-  return k.n > 0
-    ? `<span class="tag known" title="אושר ${k.n} פעמים, לאחרונה ב-${esc(fmtDate(k.last))}">אושר בעבר${k.n > 1 ? ' ×' + k.n : ''}</span>`
-    : '<span class="tag new">אורח חדש</span>';
+  const f = flags[plate];
+  if (!f) return '';
+  const tag = (cls, text, n, last) => Number(n) > 0
+    ? `<span class="tag ${cls}" title="${n} פעמים, לאחרונה ב-${esc(fmtDate(last))}">${text}${n > 1 ? ' ×' + n : ''}</span>` : '';
+  return tag('known', 'אושר בעבר', f.entered_count, f.last_entered) + tag('refused', 'סורב בעבר', f.rejected_count, f.last_rejected)
+    || '<span class="tag new">אורח חדש</span>';
+}
+function banStrip(plate) {
+  const f = flags[plate];
+  return f && f.banned ? `<div class="ban-strip">⛔ רכב אסור – באישור מנהל בלבד${f.ban_note ? `<span>${esc(f.ban_note)}</span>` : ''}</div>` : '';
 }
 const logRow = (v, when, canUndo = false) => `
   <div class="row r-log" data-plate="${esc(v.plate)}">
@@ -220,9 +266,17 @@ const getPw = () => { try { return sessionStorage.getItem('pw') || ''; } catch {
 
 async function act(id, action) {
   const st = action === 'undo' ? 'pending' : action === 'enter' ? 'entered' : 'rejected';
+  const guest = action === 'enter' && data.pending.find(v => v.id === id);
+  if (guest) {
+    // בדיקה טרייה ברגע ההכנסה
+    if (!await fetchFlags([guest.plate])) {
+      if (!confirm('לא ניתן לבדוק כרגע אם הרכב ברשימת האסורים.\nלהכניס בכל זאת?')) return;
+    } else if (flags[guest.plate].banned) {
+      if (!confirm(`⛔ רכב אסור ${fmtPlate(guest.plate)}\nהכניסה באישור מנהל בלבד.\n\nהתקבל אישור מהמנהל? לחיצה על אישור תכניס את הרכב.`)) return;
+    }
+  }
   const {error} = await sb.rpc('seasun_handle', {pw: getPw(), vid: id, new_status: st});
   if (error) return alert('הפעולה נכשלה. נסו שוב.');
-  known = {};
   load();
   if (tab !== 'today' || $('#search').value.trim()) refreshView();
 }
@@ -238,7 +292,8 @@ async function load() {
     pending: rows.filter(v => v.status === 'pending'),
     done: rows.filter(v => v.status !== 'pending').sort((x, y) => new Date(y.handled_at) - new Date(x.handled_at))
   };
-  await refreshKnown(data.pending);
+  if (data.pending.length && !await fetchFlags([...new Set(data.pending.map(v => v.plate))]))
+    $('#conn').textContent = '⚠ בדיקת היסטוריה ורכבים אסורים לא זמינה';
   const ids = new Set(data.pending.map(v => v.id));
   const fresh = seen ? new Set([...ids].filter(i => !seen.has(i))) : new Set();
   if (fresh.size) beep();
@@ -261,8 +316,7 @@ $('#loginForm').addEventListener('submit', async e => {
   $('#password').value = '';
   show(true);
 });
-$('#logout').onclick = () => { try { sessionStorage.removeItem('pw'); } catch {} show(false); };
-show(!!getPw());
+$('#logout').onclick = () => { try { sessionStorage.removeItem('pw'); } catch {} lockManager(); setTab('today'); show(false); };
 
 // ---------- היסטוריה וחיפוש ----------
 let tab = 'today', searchSeq = 0, hist = {rows: [], loading: false};
@@ -284,7 +338,9 @@ function refreshView() {
   $('#todayView').hidden = !!q || tab !== 'today';
   $('#historyView').hidden = !!q || tab !== 'history';
   $('#searchView').hidden = !q;
-  if (q) runSearch(q); else if (tab === 'history') loadHistory(true);
+  $('#bannedView').hidden = !!q || tab !== 'banned';
+  if (q || tab !== 'banned') lockManager();
+  if (q) runSearch(q); else if (tab === 'history') loadHistory(true); else if (tab === 'banned') loadBanned();
 }
 
 async function loadHistory(reset) {
@@ -311,11 +367,12 @@ async function openPlate(plate) {
   $('#plateTitle').innerHTML = `<span class="plate-chip">${esc(fmtPlate(plate))}</span>`;
   $('#plateBody').innerHTML = '<div class="empty">טוען…</div>';
   $('#plateDlg').showModal();
-  const {data: rows, error} = await sb.rpc('seasun_plate_history', {pw: getPw(), p: plate});
+  const [{data: rows, error}] = await Promise.all([sb.rpc('seasun_plate_history', {pw: getPw(), p: plate}), fetchFlags([plate])]);
   if (error || !rows.length) { $('#plateBody').innerHTML = '<div class="empty">לא נמצאה היסטוריה</div>'; return; }
   const n = st => rows.filter(v => v.status === st).length;
   const hosts = [...new Set(rows.map(v => v.host))];
   $('#plateBody').innerHTML = `
+    ${banStrip(plate)}
     <div class="stats"><div><b>${rows.length}</b><span>רישומים</span></div><div><b>${n('entered')}</b><span>נכנסו</span></div><div><b>${n('rejected')}</b><span>נדחו</span></div></div>
     <p class="small">ביקורים אצל: ${hosts.map(esc).join(', ')}. הרישום הראשון: ${esc(fmtDate(rows[rows.length - 1].created_at))}.</p>
     <div class="visits">${rows.map(v => `
@@ -325,6 +382,63 @@ async function openPlate(plate) {
         <span class="badge state-${v.status}">${STATUS[v.status]}${v.status !== 'pending' && v.handled_at ? ' ' + esc(time(v.handled_at)) : ''}</span>
       </div>`).join('')}</div>`;
 }
+
+// ---------- רכבים אסורים ----------
+// סיסמת המנהל נשמרת בזיכרון בלבד ונמחקת ביציאה מהלשונית, כי מחשב הקבלה משותף
+let mgrPw = '', banned = [];
+
+function lockManager() {
+  mgrPw = '';
+  $('#mgrForm').hidden = false; $('#banForm').hidden = true;
+  $('#mgrForm').reset(); $('#banForm').reset();
+  $('#mgrErr').textContent = ''; $('#banErr').textContent = '';
+  renderBanned();
+}
+function renderBanned() {
+  $('#bcount').textContent = banned.length;
+  $('#banList').innerHTML = banned.length
+    ? '<div class="row-head r-ban"><span>מספר רכב</span><span>הערה</span><span>נוסף בתאריך</span><span></span></div>' + banned.map(b => `
+      <div class="row r-ban" data-plate="${esc(b.plate)}">
+        <span class="plate-chip sm">${esc(fmtPlate(b.plate))}</span>
+        <b class="host">${esc(b.note)}</b>
+        <span class="small">${esc(fmtDate(b.created_at))}</span>
+        <span class="actions">${mgrPw ? `<button class="ghost" data-unban="${esc(b.plate)}">הסרה</button>` : ''}</span>
+      </div>`).join('')
+    : '<div class="empty">אין רכבים ברשימה</div>';
+}
+async function loadBanned() {
+  const {data: rows, error} = await sb.rpc('seasun_ban_list', {pw: getPw()});
+  if (error) return handleErr(error);
+  banned = rows;
+  renderBanned();
+}
+$('#mgrForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const pw = $('#mgrPw').value;
+  const {data: ok, error} = await sb.rpc('seasun_manager_login', {mpw: pw});
+  if (error || !ok) { $('#mgrErr').textContent = error ? 'שגיאת תקשורת' : 'סיסמת מנהל שגויה'; return; }
+  mgrPw = pw;
+  $('#mgrPw').value = ''; $('#mgrErr').textContent = '';
+  $('#mgrForm').hidden = true; $('#banForm').hidden = false;
+  renderBanned();
+});
+$('#banForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const raw = $('#banPlate').value.trim(), plate = raw.replace(/[\s-]/g, '');
+  if (!/^\d{7,8}$/.test(plate)) { $('#banErr').textContent = 'מספר רכב צריך להכיל 7 או 8 ספרות'; return; }
+  const {error} = await sb.rpc('seasun_ban_add', {mpw: mgrPw, p: plate, p_note: $('#banNote').value.trim()});
+  if (error) { $('#banErr').textContent = 'ההוספה נכשלה. נסו שוב.'; return; }
+  $('#banForm').reset(); $('#banErr').textContent = '';
+  loadBanned();
+});
+$('#banList').addEventListener('click', async e => {
+  const plate = e.target.dataset.unban;
+  if (!plate || !confirm(`להסיר את ${fmtPlate(plate)} מרשימת הרכבים האסורים?`)) return;
+  const {error} = await sb.rpc('seasun_ban_remove', {mpw: mgrPw, p: plate});
+  if (error) { $('#banErr').textContent = 'ההסרה נכשלה. נסו שוב.'; return; }
+  loadBanned();
+});
+$('#mgrLock').onclick = lockManager;
 
 document.addEventListener('click', e => {
   const row = e.target.closest('.row[data-plate]');
@@ -336,6 +450,7 @@ $('#more').onclick = () => loadHistory(false);
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 let searchTimer;
 $('#search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(refreshView, 300); });
+show(!!getPw());
 </script>
 </body>
 </html>
