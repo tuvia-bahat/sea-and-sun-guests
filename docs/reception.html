@@ -137,16 +137,10 @@
   <section id="bannedView" hidden>
     <h2>רכבים אסורים <span class="count muted" id="bcount">0</span></h2>
     <div class="panel">
-      <form id="mgrForm">
-        <input id="mgrPw" type="password" autocomplete="off" placeholder="סיסמת מנהל (להוספה ולהסרה)">
-        <button type="submit">כניסת מנהל</button>
-        <div class="err" id="mgrErr"></div>
-      </form>
-      <form id="banForm" hidden>
+      <form id="banForm">
         <input id="banPlate" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="מספר רכב">
-        <input id="banNote" type="text" autocomplete="off" maxlength="80" placeholder="הערה (לא חובה, גלויה גם לקבלה)">
+        <input id="banNote" type="text" autocomplete="off" maxlength="80" placeholder="הערה (לא חובה)">
         <button type="submit">הוספה לרשימה</button>
-        <button type="button" class="ghost" id="mgrLock">יציאת מנהל</button>
         <div class="err" id="banErr"></div>
       </form>
     </div>
@@ -316,7 +310,7 @@ $('#loginForm').addEventListener('submit', async e => {
   $('#password').value = '';
   show(true);
 });
-$('#logout').onclick = () => { try { sessionStorage.removeItem('pw'); } catch {} lockManager(); setTab('today'); show(false); };
+$('#logout').onclick = () => { try { sessionStorage.removeItem('pw'); } catch {} resetBanForm(); setTab('today'); show(false); };
 
 // ---------- היסטוריה וחיפוש ----------
 let tab = 'today', searchSeq = 0, hist = {rows: [], loading: false};
@@ -339,7 +333,6 @@ function refreshView() {
   $('#historyView').hidden = !!q || tab !== 'history';
   $('#searchView').hidden = !q;
   $('#bannedView').hidden = !!q || tab !== 'banned';
-  if (q || tab !== 'banned') lockManager();
   if (q) runSearch(q); else if (tab === 'history') loadHistory(true); else if (tab === 'banned') loadBanned();
 }
 
@@ -384,15 +377,10 @@ async function openPlate(plate) {
 }
 
 // ---------- רכבים אסורים ----------
-// סיסמת המנהל נשמרת בזיכרון בלבד ונמחקת ביציאה מהלשונית, כי מחשב הקבלה משותף
-let mgrPw = '', banned = [];
+let banned = [];
 
-function lockManager() {
-  mgrPw = '';
-  $('#mgrForm').hidden = false; $('#banForm').hidden = true;
-  $('#mgrForm').reset(); $('#banForm').reset();
-  $('#mgrErr').textContent = ''; $('#banErr').textContent = '';
-  renderBanned();
+function resetBanForm() {
+  $('#banForm').reset(); $('#banErr').textContent = '';
 }
 function renderBanned() {
   $('#bcount').textContent = banned.length;
@@ -402,7 +390,7 @@ function renderBanned() {
         <span class="plate-chip sm">${esc(fmtPlate(b.plate))}</span>
         <b class="host">${esc(b.note)}</b>
         <span class="small">${esc(fmtDate(b.created_at))}</span>
-        <span class="actions">${mgrPw ? `<button class="ghost" data-unban="${esc(b.plate)}">הסרה</button>` : ''}</span>
+        <span class="actions"><button class="ghost" data-unban="${esc(b.plate)}">הסרה</button></span>
       </div>`).join('')
     : '<div class="empty">אין רכבים ברשימה</div>';
 }
@@ -412,21 +400,11 @@ async function loadBanned() {
   banned = rows;
   renderBanned();
 }
-$('#mgrForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const pw = $('#mgrPw').value;
-  const {data: ok, error} = await sb.rpc('seasun_manager_login', {mpw: pw});
-  if (error || !ok) { $('#mgrErr').textContent = error ? 'שגיאת תקשורת' : 'סיסמת מנהל שגויה'; return; }
-  mgrPw = pw;
-  $('#mgrPw').value = ''; $('#mgrErr').textContent = '';
-  $('#mgrForm').hidden = true; $('#banForm').hidden = false;
-  renderBanned();
-});
 $('#banForm').addEventListener('submit', async e => {
   e.preventDefault();
   const raw = $('#banPlate').value.trim(), plate = raw.replace(/[\s-]/g, '');
   if (!/^\d{7,8}$/.test(plate)) { $('#banErr').textContent = 'מספר רכב צריך להכיל 7 או 8 ספרות'; return; }
-  const {error} = await sb.rpc('seasun_ban_add', {mpw: mgrPw, p: plate, p_note: $('#banNote').value.trim()});
+  const {error} = await sb.rpc('seasun_ban_add', {pw: getPw(), p: plate, p_note: $('#banNote').value.trim()});
   if (error) { $('#banErr').textContent = 'ההוספה נכשלה. נסו שוב.'; return; }
   $('#banForm').reset(); $('#banErr').textContent = '';
   loadBanned();
@@ -434,11 +412,10 @@ $('#banForm').addEventListener('submit', async e => {
 $('#banList').addEventListener('click', async e => {
   const plate = e.target.dataset.unban;
   if (!plate || !confirm(`להסיר את ${fmtPlate(plate)} מרשימת הרכבים האסורים?`)) return;
-  const {error} = await sb.rpc('seasun_ban_remove', {mpw: mgrPw, p: plate});
+  const {error} = await sb.rpc('seasun_ban_remove', {pw: getPw(), p: plate});
   if (error) { $('#banErr').textContent = 'ההסרה נכשלה. נסו שוב.'; return; }
   loadBanned();
 });
-$('#mgrLock').onclick = lockManager;
 
 document.addEventListener('click', e => {
   const row = e.target.closest('.row[data-plate]');
