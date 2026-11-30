@@ -321,7 +321,7 @@ function alertNewGuests() {
   if (!list.length) { alertIds = []; if (dlg.open) dlg.close(); return; }
   $('#newBody').innerHTML = list.map(v => `
     <div class="new-guest">${banStrip(v.plate)}<span class="plate-chip">${esc(fmtPlate(v.plate))}</span>
-      <b>מגיע אל: ${esc(v.host)}</b><span class="ph">${esc(fmtPhone(v.phone))}</span></div>`).join('');
+      <b>מגיע אל: ${esc(v.host)}</b></div>`).join('');
   if (added.length && !dlg.open) dlg.showModal();
 }
 $('#newDlg').addEventListener('close', () => { alertIds = []; });
