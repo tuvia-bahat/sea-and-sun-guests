@@ -73,7 +73,7 @@
   .alert-item { padding-bottom: 14px; }
   .alert-item + .alert-item { border-top: 1px solid var(--border); padding-top: 14px; }
   .alert-item h2 { justify-content: center; margin: 0; font-size: 28px; }
-  .alert-item.banned h2, .alert-item.refused h2 { color: var(--bad); }
+  .alert-item.banned h2 { color: var(--bad); }
   .alert-item p { margin: 6px 0 14px; font-size: 19px; font-weight: 600; }
   .alert-item b { display: block; margin-top: 8px; font-size: 19px; }
   #historyView { margin-top: 18px; }
@@ -311,19 +311,18 @@ async function load() {
   showAlerts();
 }
 
-// הודעות קופצות לקבלה: רכב אסור, רכב שסורב בפעם האחרונה, ואורח חדש.
+// הודעות קופצות לקבלה: רכב אסור ואורח חדש.
 // כל רישום מקפיץ הודעה פעם אחת (ושוב אם המצב שלו השתנה), ורישום שטופל יורד מהחלון.
 const ALERTS = {
   banned:  {title: '⛔ רכב אסור', text: 'ניתן להכניס רק באישור מנהל המתחם.'},
-  refused: {title: '✕ סורב כניסה בעבר', text: 'הרכב לא מאושר כניסה, נא לגשת להסדיר עם הלובי.'},
   fresh:   {title: '❗ אורח חדש', text: 'יש לבקש אישור כניסה מהדייר.'}
 };
 function alertKind(plate) {
   const f = flags[plate];
   if (!f) return null;
   if (f.banned) return 'banned';
-  if (refusedLast(f)) return 'refused';
-  return Number(f.entered_count) ? null : 'fresh';
+  // רכב שאושר או סורב בעבר מסומן בתג בשורה בלבד, בלי הודעה קופצת
+  return Number(f.entered_count) || Number(f.rejected_count) ? null : 'fresh';
 }
 const alerted = new Set();
 let alertIds = [];
@@ -340,7 +339,7 @@ function showAlerts() {
       <span class="plate-chip">${esc(fmtPlate(v.plate))}</span>
       <b>מגיע אל: ${esc(v.host)}</b>${note ? `<div class="small">${esc(note)}</div>` : ''}</div>`;
   }).join('');
-  dlg.classList.toggle('severe', list.some(v => alertKind(v.plate) !== 'fresh'));
+  dlg.classList.toggle('severe', list.some(v => alertKind(v.plate) === 'banned'));
   if (added.length && !dlg.open) { dlg.showModal(); dlg.scrollTop = 0; }
 }
 $('#alertDlg').addEventListener('close', () => { alertIds = []; });
