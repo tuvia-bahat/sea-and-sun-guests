@@ -341,7 +341,7 @@ function showAlerts() {
       <b>מגיע אל: ${esc(v.host)}</b>${note ? `<div class="small">${esc(note)}</div>` : ''}</div>`;
   }).join('');
   dlg.classList.toggle('severe', list.some(v => alertKind(v.plate) !== 'fresh'));
-  if (added.length && !dlg.open) dlg.showModal();
+  if (added.length && !dlg.open) { dlg.showModal(); dlg.scrollTop = 0; }
 }
 $('#alertDlg').addEventListener('close', () => { alertIds = []; });
 
