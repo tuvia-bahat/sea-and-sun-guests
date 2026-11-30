@@ -68,6 +68,12 @@
   .visits { display: flex; flex-direction: column; max-height: 46vh; overflow-y: auto; border-top: 1px solid var(--border); }
   .visit { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--border); }
   #search { margin: 10px 0 0; }
+  #newDlg { border: 3px solid var(--sun); text-align: center; }
+  #newTitle { justify-content: center; margin: 0; font-size: 28px; }
+  #newDlg p { margin: 6px 0 14px; font-size: 19px; font-weight: 600; }
+  .new-guest { border-top: 1px solid var(--border); padding: 12px 0; }
+  .new-guest b { display: block; margin-top: 8px; font-size: 19px; }
+  .new-guest .ban-strip { margin-bottom: 10px; }
   #historyView { margin-top: 18px; }
   #conn { font-size: 13px; color: var(--bad); }
   @media (max-width: 960px) {
@@ -152,6 +158,13 @@
     <div id="results"></div>
   </section>
 </div>
+
+<dialog id="newDlg" aria-labelledby="newTitle">
+  <h2 id="newTitle">❗ אורח חדש</h2>
+  <p>יש לבקש אישור כניסה מהדייר.</p>
+  <div id="newBody"></div>
+  <form method="dialog"><button class="full">הבנתי</button></form>
+</dialog>
 
 <dialog id="plateDlg">
   <div class="dlg-head"><div id="plateTitle"></div><button class="ghost" id="plateClose">סגירה</button></div>
@@ -293,12 +306,31 @@ async function load() {
   if (fresh.size) beep();
   seen = ids;
   render(fresh);
+  alertNewGuests();
 }
+
+// הודעה קופצת על אורח חדש. כל רישום מקפיץ אותה פעם אחת, ואורח שכבר טופל יורד ממנה.
+const alerted = new Set();
+let alertIds = [];
+function alertNewGuests() {
+  if (!getPw()) return;
+  const isNew = v => { const f = flags[v.plate]; return f && !Number(f.entered_count) && !Number(f.rejected_count); };
+  const added = data.pending.filter(v => !alerted.has(v.id) && isNew(v));
+  added.forEach(v => { alerted.add(v.id); alertIds.push(v.id); });
+  const dlg = $('#newDlg'), list = data.pending.filter(v => alertIds.includes(v.id));
+  if (!list.length) { alertIds = []; if (dlg.open) dlg.close(); return; }
+  $('#newBody').innerHTML = list.map(v => `
+    <div class="new-guest">${banStrip(v.plate)}<span class="plate-chip">${esc(fmtPlate(v.plate))}</span>
+      <b>מגיע אל: ${esc(v.host)}</b><span class="ph">${esc(fmtPhone(v.phone))}</span></div>`).join('');
+  if (added.length && !dlg.open) dlg.showModal();
+}
+$('#newDlg').addEventListener('close', () => { alertIds = []; });
 
 let timer;
 function show(loggedIn) {
   $('#login').hidden = loggedIn; $('#app').hidden = !loggedIn;
   clearInterval(timer);
+  if (!loggedIn) { alerted.clear(); alertIds = []; $('#newDlg').close(); }
   if (loggedIn) { seen = null; load(); timer = setInterval(load, 3000); }
 }
 $('#loginForm').addEventListener('submit', async e => {
