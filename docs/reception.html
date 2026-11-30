@@ -68,12 +68,14 @@
   .visits { display: flex; flex-direction: column; max-height: 46vh; overflow-y: auto; border-top: 1px solid var(--border); }
   .visit { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--border); }
   #search { margin: 10px 0 0; }
-  #newDlg { border: 3px solid var(--sun); text-align: center; }
-  #newTitle { justify-content: center; margin: 0; font-size: 28px; }
-  #newDlg p { margin: 6px 0 14px; font-size: 19px; font-weight: 600; }
-  .new-guest { border-top: 1px solid var(--border); padding: 12px 0; }
-  .new-guest b { display: block; margin-top: 8px; font-size: 19px; }
-  .new-guest .ban-strip { margin-bottom: 10px; }
+  #alertDlg { border: 3px solid var(--sun); text-align: center; }
+  #alertDlg.severe { border-color: var(--bad); }
+  .alert-item { padding-bottom: 14px; }
+  .alert-item + .alert-item { border-top: 1px solid var(--border); padding-top: 14px; }
+  .alert-item h2 { justify-content: center; margin: 0; font-size: 28px; }
+  .alert-item.banned h2, .alert-item.refused h2 { color: var(--bad); }
+  .alert-item p { margin: 6px 0 14px; font-size: 19px; font-weight: 600; }
+  .alert-item b { display: block; margin-top: 8px; font-size: 19px; }
   #historyView { margin-top: 18px; }
   #conn { font-size: 13px; color: var(--bad); }
   @media (max-width: 960px) {
@@ -159,10 +161,8 @@
   </section>
 </div>
 
-<dialog id="newDlg" aria-labelledby="newTitle">
-  <h2 id="newTitle">❗ אורח חדש</h2>
-  <p>יש לבקש אישור כניסה מהדייר.</p>
-  <div id="newBody"></div>
+<dialog id="alertDlg">
+  <div id="alertBody"></div>
   <form method="dialog"><button class="full">הבנתי</button></form>
 </dialog>
 
@@ -247,17 +247,19 @@ async function fetchFlags(plates) {
   res.forEach(r => flags[r.plate] = r);
   return true;
 }
+// התג נקבע לפי ההחלטה האחרונה על הרכב. כל ההיסטוריה נפתחת בלחיצה על השורה.
+const refusedLast = f => Number(f.rejected_count) > 0 && (!Number(f.entered_count) || new Date(f.last_rejected) > new Date(f.last_entered));
 function tagHtml(plate) {
   const f = flags[plate];
   if (!f) return '';
-  const tag = (cls, text, n, last) => Number(n) > 0
-    ? `<span class="tag ${cls}" title="${n} פעמים, לאחרונה ב-${esc(fmtDate(last))}">${text}${n > 1 ? ' ×' + n : ''}</span>` : '';
-  return tag('known', 'אושר בעבר', f.entered_count, f.last_entered) + tag('refused', 'סורב בעבר', f.rejected_count, f.last_rejected)
-    || '<span class="tag new">אורח חדש</span>';
+  const tag = (cls, text, n, last) => `<span class="tag ${cls}" title="${n} פעמים, לאחרונה ב-${esc(fmtDate(last))}">${text}${n > 1 ? ' ×' + n : ''}</span>`;
+  if (refusedLast(f)) return tag('refused', 'סורב בעבר', f.rejected_count, f.last_rejected);
+  if (Number(f.entered_count)) return tag('known', 'אושר בעבר', f.entered_count, f.last_entered);
+  return '<span class="tag new">אורח חדש</span>';
 }
 function banStrip(plate) {
   const f = flags[plate];
-  return f && f.banned ? `<div class="ban-strip">⛔ רכב אסור – באישור מנהל בלבד${f.ban_note ? `<span>${esc(f.ban_note)}</span>` : ''}</div>` : '';
+  return f && f.banned ? `<div class="ban-strip">⛔ רכב אסור – באישור מנהל המתחם בלבד${f.ban_note ? `<span>${esc(f.ban_note)}</span>` : ''}</div>` : '';
 }
 const logRow = (v, when, canUndo = false) => `
   <div class="row r-log" data-plate="${esc(v.plate)}">
@@ -279,7 +281,7 @@ async function act(id, action) {
     if (!await fetchFlags([guest.plate])) {
       if (!confirm('לא ניתן לבדוק כרגע אם הרכב ברשימת האסורים.\nלהכניס בכל זאת?')) return;
     } else if (flags[guest.plate].banned) {
-      if (!confirm(`⛔ רכב אסור ${fmtPlate(guest.plate)}\nהכניסה באישור מנהל בלבד.\n\nהתקבל אישור מהמנהל? לחיצה על אישור תכניס את הרכב.`)) return;
+      if (!confirm(`⛔ רכב אסור ${fmtPlate(guest.plate)}\nהכניסה באישור מנהל המתחם בלבד.\n\nהתקבל אישור ממנהל המתחם? לחיצה על אישור תכניס את הרכב.`)) return;
     }
   }
   const {error} = await sb.rpc('seasun_handle', {pw: getPw(), vid: id, new_status: st});
@@ -306,31 +308,48 @@ async function load() {
   if (fresh.size) beep();
   seen = ids;
   render(fresh);
-  alertNewGuests();
+  showAlerts();
 }
 
-// הודעה קופצת על אורח חדש. כל רישום מקפיץ אותה פעם אחת, ואורח שכבר טופל יורד ממנה.
+// הודעות קופצות לקבלה: רכב אסור, רכב שסורב בפעם האחרונה, ואורח חדש.
+// כל רישום מקפיץ הודעה פעם אחת (ושוב אם המצב שלו השתנה), ורישום שטופל יורד מהחלון.
+const ALERTS = {
+  banned:  {title: '⛔ רכב אסור', text: 'ניתן להכניס רק באישור מנהל המתחם.'},
+  refused: {title: '✕ סורב כניסה בעבר', text: 'הרכב לא מאושר כניסה, נא לגשת להסדיר עם הלובי.'},
+  fresh:   {title: '❗ אורח חדש', text: 'יש לבקש אישור כניסה מהדייר.'}
+};
+function alertKind(plate) {
+  const f = flags[plate];
+  if (!f) return null;
+  if (f.banned) return 'banned';
+  if (refusedLast(f)) return 'refused';
+  return Number(f.entered_count) ? null : 'fresh';
+}
 const alerted = new Set();
 let alertIds = [];
-function alertNewGuests() {
+function showAlerts() {
   if (!getPw()) return;
-  const isNew = v => { const f = flags[v.plate]; return f && !Number(f.entered_count) && !Number(f.rejected_count); };
-  const added = data.pending.filter(v => !alerted.has(v.id) && isNew(v));
-  added.forEach(v => { alerted.add(v.id); alertIds.push(v.id); });
-  const dlg = $('#newDlg'), list = data.pending.filter(v => alertIds.includes(v.id));
+  const key = v => `${v.id}:${alertKind(v.plate)}`;
+  const added = data.pending.filter(v => alertKind(v.plate) && !alerted.has(key(v)));
+  added.forEach(v => { alerted.add(key(v)); alertIds.push(v.id); });
+  const dlg = $('#alertDlg'), list = data.pending.filter(v => alertIds.includes(v.id) && alertKind(v.plate));
   if (!list.length) { alertIds = []; if (dlg.open) dlg.close(); return; }
-  $('#newBody').innerHTML = list.map(v => `
-    <div class="new-guest">${banStrip(v.plate)}<span class="plate-chip">${esc(fmtPlate(v.plate))}</span>
-      <b>מגיע אל: ${esc(v.host)}</b></div>`).join('');
+  $('#alertBody').innerHTML = list.map(v => {
+    const kind = alertKind(v.plate), note = kind === 'banned' && flags[v.plate].ban_note;
+    return `<div class="alert-item ${kind}"><h2>${ALERTS[kind].title}</h2><p>${ALERTS[kind].text}</p>
+      <span class="plate-chip">${esc(fmtPlate(v.plate))}</span>
+      <b>מגיע אל: ${esc(v.host)}</b>${note ? `<div class="small">${esc(note)}</div>` : ''}</div>`;
+  }).join('');
+  dlg.classList.toggle('severe', list.some(v => alertKind(v.plate) !== 'fresh'));
   if (added.length && !dlg.open) dlg.showModal();
 }
-$('#newDlg').addEventListener('close', () => { alertIds = []; });
+$('#alertDlg').addEventListener('close', () => { alertIds = []; });
 
 let timer;
 function show(loggedIn) {
   $('#login').hidden = loggedIn; $('#app').hidden = !loggedIn;
   clearInterval(timer);
-  if (!loggedIn) { alerted.clear(); alertIds = []; $('#newDlg').close(); }
+  if (!loggedIn) { alerted.clear(); alertIds = []; $('#alertDlg').close(); }
   if (loggedIn) { seen = null; load(); timer = setInterval(load, 3000); }
 }
 $('#loginForm').addEventListener('submit', async e => {

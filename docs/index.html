@@ -150,7 +150,7 @@ function poll(token) {
     } else if (status === 'rejected') {
       clearInterval(t);
       icon.textContent = '✕'; icon.className = 'status-dot rejected';
-      $('#title').textContent = 'הרכב לא מאושר כניסה'; $('#msg').textContent = 'נא לגשת להסדיר עם הלובי.';
+      $('#title').textContent = 'לא ניתן להיכנס'; $('#msg').textContent = 'נא לפנות לפקיד הקבלה במחסום.';
     }
   }, 3000);
 }
