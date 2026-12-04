@@ -36,7 +36,7 @@
     </div>
   </div>
   <p class="noprint"><button onclick="print()">הדפסה</button> &nbsp; <a href="reception.html">חזרה</a></p>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU" crossorigin="anonymous"></script>
 <script>
   const url = new URL('./', location.href).href;
   document.querySelectorAll('.qr').forEach(el => new QRCode(el, { text: url, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.Q }));
